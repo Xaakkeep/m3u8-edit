@@ -256,4 +256,87 @@ fun ItemEditDialog(
                 )
                 OutlinedTextField(
                     value = url,
+                    onValueChange = { url = it },
+                    label = { Text("URL (Ссылка на поток)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (title.isNotBlank() && url.isNotBlank()) {
+                        onConfirm(title.trim(), url.trim())
+                    }
+                }
+            ) {
+                Text("Сохранить")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена")
+            }
+        }
+    )
+}
+
+private fun buildM3u8Text(items: List<StreamItem>): String {
+    return buildString {
+        appendLine("#EXTM3U")
+        for (item in items) {
+            appendLine("#EXTINF:-1,${item.title}")
+            appendLine(item.url)
+        }
+    }
+}
+
+private fun parseM3u8Text(text: String): List<StreamItem> {
+    val result = mutableListOf<StreamItem>()
+    var pendingTitle: String? = null
+    for (rawLine in text.lines()) {
+        val line = rawLine.trim()
+        if (line.isEmpty() || line.startsWith("#EXTM3U")) continue
+        if (line.startsWith("#EXTINF:")) {
+            val commaIndex = line.indexOf(',')
+            pendingTitle = if (commaIndex != -1 && commaIndex + 1 < line.length) {
+                line.substring(commaIndex + 1).trim()
+            } else {
+                "Без названия"
+            }
+        } else if (!line.startsWith("#")) {
+            result.add(StreamItem(pendingTitle ?: "Поток ${result.size + 1}", line))
+            pendingTitle = null
+        }
+    }
+    return result
+}
+
+private fun saveItems(context: Context, items: List<StreamItem>) {
+    val jsonArray = JSONArray()
+    items.forEach { item ->
+        val obj = JSONObject().apply {
+            put("title", item.title)
+            put("url", item.url)
+        }
+        jsonArray.put(obj)
+    }
+    context.getSharedPreferences("m3u8_prefs", Context.MODE_PRIVATE)
+        .edit()
+        .putString("items_json", jsonArray.toString())
+        .apply()
+}
+
+private fun loadItems(context: Context): List<StreamItem> {
+    val raw = context.getSharedPreferences("m3u8_prefs", Context.MODE_PRIVATE)
+        .getString("items_json", null) ?: return emptyList()
+    val result = mutableListOf<StreamItem>()
+    val jsonArray = JSONArray(raw)
+    for (i in 0 until jsonArray.length()) {
+        val obj = jsonArray.getJSONObject(i)
+        result.add(StreamItem(obj.getString("title"), obj.getString("url")))
+    }
+    return result
+}
 
