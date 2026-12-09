@@ -5,6 +5,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,9 +30,20 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
-      - name: Upload APK
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk M3U8-Editor.apk
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: M3U8-Editor-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: M3U8-Editor.apk
 
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: M3U8 Редактор (Актуальная сборка)
+          body: Автоматическая сборка APK из ветки `main`.
+          files: M3U8-Editor.apk
+          make_latest: true
