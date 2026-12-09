@@ -39,14 +39,27 @@ data class StreamItem(
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = dynamicLightColorSchemeIfAvailable()) {
+            MaterialTheme(colorScheme = dynamicColorSchemeIfAvailable()) {
                 M3u8EditorScreen()
             }
         }
     }
 }
+
+@Composable
+private fun dynamicColorSchemeIfAvailable(): ColorScheme {
+    val context = LocalContext.current
+    val darkTheme = isSystemInDarkTheme()
+    return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (darkTheme) darkColorScheme() else lightColorScheme()
+    }
+}
+
 
 @Composable
 private fun dynamicLightColorSchemeIfAvailable(): ColorScheme {
@@ -299,9 +312,9 @@ private fun parseM3u8Text(text: String): List<StreamItem> {
     val result = mutableListOf<StreamItem>()
     var pendingTitle: String? = null
     for (rawLine in text.lines()) {
-        val line = rawLine.trim()
-        if (line.isEmpty() || line.startsWith("#EXTM3U")) continue
-        if (line.startsWith("#EXTINF:")) {
+        val line = rawLine.removePrefix("\uFEFF").trim()
+        if (line.isEmpty() || line.startsWith("#EXTM3U", ignoreCase = true)) continue
+        if (line.startsWith("#EXTINF:", ignoreCase = true)) {
             val commaIndex = line.indexOf(',')
             pendingTitle = if (commaIndex != -1 && commaIndex + 1 < line.length) {
                 line.substring(commaIndex + 1).trim()
