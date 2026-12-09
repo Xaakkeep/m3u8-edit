@@ -37,3 +37,7 @@
 ├── settings.gradle.kts
 └── gradle.properties
 ```
+
+## Скачать APK
+
+Скачать последнюю версию приложения можно напрямую со страницы **[Releases](https://github.com)** (файл `M3U8-Editor.apk`).
