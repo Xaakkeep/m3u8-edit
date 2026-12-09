@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.m3u8editor"
+    namespace = "pw.grib.m3u8"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.m3u8editor"
+        applicationId = "pw.grib.m3u8"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
