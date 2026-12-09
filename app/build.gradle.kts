@@ -8,13 +8,15 @@ android {
     namespace = "pw.grib.m3u8"
     compileSdk = 35
 
-    defaultConfig {
+        defaultConfig {
         applicationId = "pw.grib.m3u8"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        val buildNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = buildNum
+        versionName = "0.$buildNum"
     }
+
 
     buildTypes {
         release {
