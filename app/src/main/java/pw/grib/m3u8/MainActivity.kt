@@ -80,6 +80,8 @@ fun M3u8EditorScreen() {
     var showDialog by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
 
+    var showSaveDialog by remember { mutableStateOf(false) }
+
     fun syncStorage() {
         saveItems(context, items)
     }
@@ -154,28 +156,7 @@ fun M3u8EditorScreen() {
                             if (items.isEmpty()) {
                                 Toast.makeText(context, "Список пуст", Toast.LENGTH_SHORT).show()
                             } else {
-                                // Спрашиваем: перезаписать существующий или создать новый
-                                AlertDialog.Builder(context)
-                                    .setTitle("Сохранение")
-                                    .setItems(
-                                        arrayOf(
-                                            "Перезаписать существующий файл",
-                                            "Создать новый файл"
-                                        )
-                                    ) { _, which ->
-                                        when (which) {
-                                            0 -> overwriteLauncher.launch(
-                                                arrayOf(
-                                                    "application/vnd.apple.mpegurl",
-                                                    "audio/x-mpegurl",
-                                                    "*/*"
-                                                )
-                                            )
-
-                                            1 -> exportLauncher.launch("playlist.m3u8")
-                                        }
-                                    }
-                                    .show()
+                                showSaveDialog = true
                             }
                         }
                     ) {
@@ -266,22 +247,42 @@ fun M3u8EditorScreen() {
             }
         }
 
-        if (showDialog) {
-            val currentItem = editingIndex?.let { items.getOrNull(it) }
-            ItemEditDialog(
-                initialTitle = currentItem?.title ?: "",
-                initialUrl = currentItem?.url ?: "",
-                isEdit = currentItem != null,
-                onDismiss = { showDialog = false },
-                onConfirm = { newTitle, newUrl ->
-                    val idx = editingIndex
-                    if (idx != null && idx in items.indices) {
-                        items[idx] = StreamItem(newTitle, newUrl)
-                    } else {
-                        items.add(StreamItem(newTitle, newUrl))
+        if (showSaveDialog) {
+            AlertDialog(
+                onDismissRequest = { showSaveDialog = false },
+                title = { Text("Сохранение") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                showSaveDialog = false
+                                overwriteLauncher.launch(
+                                    arrayOf(
+                                        "application/vnd.apple.mpegurl",
+                                        "audio/x-mpegurl",
+                                        "*/*"
+                                    )
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Перезаписать существующий файл")
+                        }
+                        TextButton(
+                            onClick = {
+                                showSaveDialog = false
+                                exportLauncher.launch("playlist.m3u8")
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Создать новый файл")
+                        }
                     }
-                    syncStorage()
-                    showDialog = false
+                },
+                confirmButton = {
+                    TextButton(onClick = { showSaveDialog = false }) {
+                        Text("Отмена")
+                    }
                 }
             )
         }
