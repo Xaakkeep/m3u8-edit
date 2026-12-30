@@ -125,13 +125,28 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        // Достаём URL и возможное название, если открыли из HDRezka
+        val incomingUrl = if (intent?.action == Intent.ACTION_VIEW) {
+            intent.dataString ?: ""
+        } else {
+            ""
+        }
+        val incomingTitle = intent?.getStringExtra("title")
+            ?: intent?.getStringExtra(Intent.EXTRA_TITLE)
+            ?: ""
+
         setContent {
             MaterialTheme(colorScheme = dynamicColorSchemeIfAvailable()) {
-                M3u8EditorScreen()
+                M3u8EditorScreen(
+                    initialIncomingUrl = incomingUrl,
+                    initialIncomingTitle = incomingTitle
+                )
             }
         }
     }
 }
+
 
 @Composable
 private fun dynamicColorSchemeIfAvailable(): ColorScheme {
@@ -157,7 +172,10 @@ private fun dynamicLightColorSchemeIfAvailable(): ColorScheme {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun M3u8EditorScreen() {
+fun M3u8EditorScreen(
+    initialIncomingUrl: String = "",
+    initialIncomingTitle: String = ""
+) {
 
     val scope = rememberCoroutineScope()
     var availableUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
@@ -171,7 +189,11 @@ fun M3u8EditorScreen() {
     val context = LocalContext.current
     val items = remember { mutableStateListOf<StreamItem>().apply { addAll(loadItems(context)) } }
 
-    var showDialog by remember { mutableStateOf(false) }
+    var showDialog by remember { mutableStateOf(initialIncomingUrl.isNotBlank()) }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
+    var prefillTitle by remember { mutableStateOf(initialIncomingTitle) }
+    var prefillUrl by remember { mutableStateOf(initialIncomingUrl) }
+
     var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     var showSaveDialog by remember { mutableStateOf(false) }
@@ -266,6 +288,8 @@ fun M3u8EditorScreen() {
             FloatingActionButton(
                 onClick = {
                     editingIndex = null
+                    prefillTitle = ""
+                    prefillUrl = ""
                     showDialog = true
                 }
             ) {
@@ -409,10 +433,14 @@ fun M3u8EditorScreen() {
         if (showDialog) {
             val currentItem = editingIndex?.let { items.getOrNull(it) }
             ItemEditDialog(
-                initialTitle = currentItem?.title ?: "",
-                initialUrl = currentItem?.url ?: "",
+                initialTitle = currentItem?.title ?: prefillTitle,
+                initialUrl = currentItem?.url ?: prefillUrl,
                 isEdit = currentItem != null,
-                onDismiss = { showDialog = false },
+                onDismiss = {
+                    showDialog = false
+                    prefillTitle = ""
+                    prefillUrl = ""
+                },
                 onConfirm = { newTitle, newUrl ->
                     val idx = editingIndex
                     if (idx != null && idx in items.indices) {
@@ -422,6 +450,8 @@ fun M3u8EditorScreen() {
                     }
                     syncStorage()
                     showDialog = false
+                    prefillTitle = ""
+                    prefillUrl = ""
                 }
             )
         }
