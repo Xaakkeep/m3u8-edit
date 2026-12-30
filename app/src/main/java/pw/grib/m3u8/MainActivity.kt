@@ -84,6 +84,24 @@ fun M3u8EditorScreen() {
         saveItems(context, items)
     }
 
+    // Перезапись существующего файла (тап по файлу в диалоге -> его Uri)
+    val overwriteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val m3u8Content = buildM3u8Text(items)
+                // "wt" = write + truncate -> полная перезапись
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(m3u8Content.toByteArray(Charsets.UTF_8))
+                }
+                Toast.makeText(context, "Файл перезаписан", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Ошибка перезаписи: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     // Экспорт в файл .m3u8
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/vnd.apple.mpegurl")
@@ -91,10 +109,10 @@ fun M3u8EditorScreen() {
         if (uri != null) {
             try {
                 val m3u8Content = buildM3u8Text(items)
-                context.contentResolver.openOutputStream(uri)?.use { out ->
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                     out.write(m3u8Content.toByteArray(Charsets.UTF_8))
                 }
-                Toast.makeText(context, "Файл успешно сохранён", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Файл сохранён", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(context, "Ошибка сохранения: ${e.message}", Toast.LENGTH_LONG).show()
             }
@@ -113,10 +131,12 @@ fun M3u8EditorScreen() {
                     items.clear()
                     items.addAll(parsed)
                     syncStorage()
-                    Toast.makeText(context, "Загружено записей: ${parsed.size}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Загружено записей: ${parsed.size}", Toast.LENGTH_SHORT)
+                        .show()
                 }
             } catch (e: Exception) {
-                Toast.makeText(context, "Ошибка чтения файла: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Ошибка чтения файла: ${e.message}", Toast.LENGTH_LONG)
+                    .show()
             }
         }
     }
@@ -134,7 +154,28 @@ fun M3u8EditorScreen() {
                             if (items.isEmpty()) {
                                 Toast.makeText(context, "Список пуст", Toast.LENGTH_SHORT).show()
                             } else {
-                                exportLauncher.launch("playlist.m3u8")
+                                // Спрашиваем: перезаписать существующий или создать новый
+                                AlertDialog.Builder(context)
+                                    .setTitle("Сохранение")
+                                    .setItems(
+                                        arrayOf(
+                                            "Перезаписать существующий файл",
+                                            "Создать новый файл"
+                                        )
+                                    ) { _, which ->
+                                        when (which) {
+                                            0 -> overwriteLauncher.launch(
+                                                arrayOf(
+                                                    "application/vnd.apple.mpegurl",
+                                                    "audio/x-mpegurl",
+                                                    "*/*"
+                                                )
+                                            )
+
+                                            1 -> exportLauncher.launch("playlist.m3u8")
+                                        }
+                                    }
+                                    .show()
                             }
                         }
                     ) {
