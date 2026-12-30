@@ -409,6 +409,18 @@ fun M3u8EditorScreen(
                         ) {
                             Text("Выбрать файл для перезаписи...")
                         }
+                        
+                        TextButton(
+                            onClick = {
+                                showSaveDialog = false
+                                exportLauncher.launch(suggestFileName(items))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Создать новый файл (${suggestFileName(items)})")
+                        }
+
+
                         TextButton(
                             onClick = {
                                 showSaveDialog = false
@@ -570,6 +582,16 @@ private fun buildM3u8Text(items: List<StreamItem>): String {
         }
     }
 }
+
+private fun suggestFileName(items: List<StreamItem>): String {
+    val rawTitle = items.firstOrNull()?.title?.trim().orEmpty()
+    val safeName = rawTitle
+        .replace(Regex("""[\\/:*?"<>|]"""), "_")
+        .trim('.')
+        .trim()
+    return if (safeName.isNotEmpty()) "$safeName.m3u8" else "playlist.m3u8"
+}
+
 
 private fun parseM3u8Text(text: String): List<StreamItem> {
     val result = mutableListOf<StreamItem>()
