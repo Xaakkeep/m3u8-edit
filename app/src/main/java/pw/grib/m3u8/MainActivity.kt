@@ -30,7 +30,91 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
+data class ReleaseInfo(
+    val versionCode: Int,
+    val tagName: String,
+    val releaseNotes: String,
+    val apkUrl: String
+)
+
+suspend fun checkGitHubUpdate(owner: String, repo: String): ReleaseInfo? = withContext(Dispatchers.IO) {
+    try {
+        val url = URL("https://api.github.com/repos/Xaakkeep/m3u8-edit/releases/latest")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "M3U8-Editor-Android")
+            connectTimeout = 5000
+            readTimeout = 5000
+        }
+        if (conn.responseCode != 200) return@withContext null
+
+        val jsonText = conn.inputStream.bufferedReader().use { it.readText() }
+        val json = JSONObject(jsonText)
+
+        val tagName = json.getString("tag_name") // например "v0.25"
+        val remoteCode = tagName.substringAfterLast('.').toIntOrNull() ?: return@withContext null
+        if (remoteCode <= BuildConfig.VERSION_CODE) return@withContext null
+
+        val notes = json.optString("body", "Доступна новая версия приложения.")
+        val assets = json.getJSONArray("assets")
+        var apkUrl: String? = null
+        for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            val name = asset.getString("name")
+            if (name.endsWith(".apk")) {
+                apkUrl = asset.getString("browser_download_url")
+                break
+            }
+        }
+
+        if (apkUrl != null) ReleaseInfo(remoteCode, tagName, notes, apkUrl) else null
+    } catch (_: Exception) {
+        null
+    }
+}
+
+suspend fun downloadAndInstallApk(context: Context, apkUrl: String) {
+    // На Android 8+ проверяем разрешение на установку из неизвестных источников для этого приложения
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+        Toast.makeText(context, "Разрешите установку обновлений для этого приложения", Toast.LENGTH_LONG).show()
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}")
+        )
+        context.startActivity(intent)
+        return
+    }
+
+    val apkFile = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val file = File(dir, "update.apk")
+        URL(apkUrl).openStream().use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        }
+        file
+    }
+
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", apkFile)
+    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(installIntent)
+}
 
 data class StreamItem(
     val title: String,
@@ -74,6 +158,16 @@ private fun dynamicLightColorSchemeIfAvailable(): ColorScheme {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun M3u8EditorScreen() {
+
+    val scope = rememberCoroutineScope()
+    var availableUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        availableUpdate = checkGitHubUpdate("Xaakkeep", "m3u8-edit")
+    }
+
+
     val context = LocalContext.current
     val items = remember { mutableStateListOf<StreamItem>().apply { addAll(loadItems(context)) } }
 
@@ -328,6 +422,60 @@ fun M3u8EditorScreen() {
                     }
                     syncStorage()
                     showDialog = false
+                }
+            )
+        }
+
+        val update = availableUpdate
+        if (update != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isDownloadingUpdate) availableUpdate = null
+                },
+                title = { Text("Доступно обновление ${update.tagName}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(update.releaseNotes)
+                        if (isDownloadingUpdate) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                text = "Скачивание APK...",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !isDownloadingUpdate,
+                        onClick = {
+                            isDownloadingUpdate = true
+                            scope.launch {
+                                try {
+                                    downloadAndInstallApk(context, update.apkUrl)
+                                } catch (e: Exception) {
+                                    Toast.makeText(
+                                        context,
+                                        "Ошибка обновления: ${e.message}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                } finally {
+                                    isDownloadingUpdate = false
+                                    availableUpdate = null
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Обновить")
+                    }
+                },
+                dismissButton = {
+                    if (!isDownloadingUpdate) {
+                        TextButton(onClick = { availableUpdate = null }) {
+                            Text("Позже")
+                        }
+                    }
                 }
             )
         }
