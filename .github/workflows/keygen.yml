@@ -1,0 +1,31 @@
+name: Generate Keystore
+
+on:
+  workflow_dispatch:
+
+jobs:
+  keygen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Generate Keystore and Print Base64
+        run: |
+          keytool -genkeypair -v \
+            -keystore release.jks \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -alias grib_key \
+            -storepass gribpass123 \
+            -keypass gribpass123 \
+            -dname "CN=Alexandr Grib, OU=Dev, O=GribPW, L=City, S=State, C=BY"
+
+          echo "=== НАЧАЛО КЛЮЧА (СКОПИРУЙ ВСЁ МЕЖДУ ЛИНИЯМИ) ==="
+          base64 -w 0 release.jks
+          echo ""
+          echo "=== КОНЕЦ КЛЮЧА ==="
