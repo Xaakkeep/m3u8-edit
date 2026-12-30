@@ -81,6 +81,8 @@ fun M3u8EditorScreen() {
     var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     var showSaveDialog by remember { mutableStateOf(false) }
+    var openedFileUri by remember { mutableStateOf<android.net.Uri?>(null) }
+
 
     fun syncStorage() {
         saveItems(context, items)
@@ -133,6 +135,7 @@ fun M3u8EditorScreen() {
                     items.clear()
                     items.addAll(parsed)
                     syncStorage()
+                    openedFileUri = uri
                     Toast.makeText(context, "Загружено записей: ${parsed.size}", Toast.LENGTH_SHORT)
                         .show()
                 }
@@ -253,6 +256,28 @@ fun M3u8EditorScreen() {
                 title = { Text("Сохранение") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (openedFileUri != null) {
+                            TextButton(
+                                onClick = {
+                                    val targetUri = openedFileUri
+                                    showSaveDialog = false
+                                    if (targetUri != null) {
+                                        try {
+                                            val m3u8Content = buildM3u8Text(items)
+                                            context.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
+                                                out.write(m3u8Content.toByteArray(Charsets.UTF_8))
+                                            }
+                                            Toast.makeText(context, "Текущий файл перезаписан", Toast.LENGTH_SHORT).show()
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, "Ошибка записи: ${e.message}", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Перезаписать открытый файл")
+                            }
+                        }
                         TextButton(
                             onClick = {
                                 showSaveDialog = false
@@ -266,7 +291,7 @@ fun M3u8EditorScreen() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Перезаписать существующий файл")
+                            Text("Выбрать файл для перезаписи...")
                         }
                         TextButton(
                             onClick = {
@@ -283,6 +308,26 @@ fun M3u8EditorScreen() {
                     TextButton(onClick = { showSaveDialog = false }) {
                         Text("Отмена")
                     }
+                }
+            )
+        }
+
+        if (showDialog) {
+            val currentItem = editingIndex?.let { items.getOrNull(it) }
+            ItemEditDialog(
+                initialTitle = currentItem?.title ?: "",
+                initialUrl = currentItem?.url ?: "",
+                isEdit = currentItem != null,
+                onDismiss = { showDialog = false },
+                onConfirm = { newTitle, newUrl ->
+                    val idx = editingIndex
+                    if (idx != null && idx in items.indices) {
+                        items[idx] = StreamItem(newTitle, newUrl)
+                    } else {
+                        items.add(StreamItem(newTitle, newUrl))
+                    }
+                    syncStorage()
+                    showDialog = false
                 }
             )
         }
