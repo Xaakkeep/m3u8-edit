@@ -194,8 +194,6 @@ fun M3u8EditorScreen(
     var prefillTitle by remember { mutableStateOf(initialIncomingTitle) }
     var prefillUrl by remember { mutableStateOf(initialIncomingUrl) }
 
-    var editingIndex by remember { mutableStateOf<Int?>(null) }
-
     var showSaveDialog by remember { mutableStateOf(false) }
     var openedFileUri by remember { mutableStateOf<android.net.Uri?>(null) }
 
