@@ -17,8 +17,25 @@ android {
         versionName = "0.$buildNum"
     }
 
+    signingConfigs {
+        create("customSigning") {
+            val keystoreFile = file("release.jks")
+            if (keystoreFile.exists()) {
+                storeFile = keystoreFile
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
 
     buildTypes {
+        getByName("debug") {
+            val keystoreFile = file("release.jks")
+            if (keystoreFile.exists()) {
+                signingConfig = signingConfigs.getByName("customSigning")
+            }
+        }
         release {
             isMinifyEnabled = false
         }
